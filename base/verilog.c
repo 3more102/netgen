@@ -2453,8 +2453,12 @@ bad_for_loop:
 	    }
 	}
 	else {	    /* "assign" */
+	    char *array_expr = NULL;
+	    char *aptr;
+
 	    SkipTokComments(VLOG_PIN_CHECK_DELIMITERS);
-	    char *aptr = strvchr(nexttok, '[');
+	    if (!nexttok) break;
+	    aptr = strvchr(nexttok, '[');
 
 	    /* This is a repeat of code to handle reading of pins, and
 	     * makes sure that all input has been read to the closing
@@ -2467,7 +2471,7 @@ bad_for_loop:
 		/* If a bus expressions has whitespace, then concatenate
 		 * to the closing ']'.
 		 */
-		char *array_expr = (char *)MALLOC(1);
+		array_expr = (char *)MALLOC(1);
 		char *new_array_expr = NULL;
 		*array_expr = '\0';
 		/* Read to "]" */
@@ -2484,7 +2488,10 @@ bad_for_loop:
 		}
 		if (!nexttok) {
 		    Printf("Unterminated array in assignment %s\n", array_expr);
+		    FREE(array_expr);
+		    break;
 		}
+		aptr = strvchr(array_expr, '[');
 	    }
 
 	    if (((aptr == NULL) && (GetBusTok(&wb) == 0)) ||
@@ -2492,8 +2499,8 @@ bad_for_loop:
 		if (aptr != NULL) {
 		    *aptr = '\0';
 		    /* Find object of first net in bus */
-		    strcpy(noderoot, nexttok);
-		    sprintf(nodename, "%s[%d]", nexttok, wb.start);
+		    strcpy(noderoot, array_expr ? array_expr : nexttok);
+		    sprintf(nodename, "%s[%d]", noderoot, wb.start);
 		    lhs = LookupObject(nodename, CurrentCell);
 		    *aptr = '[';
 		}
@@ -2505,18 +2512,20 @@ bad_for_loop:
 		}
 	    }
 	    else {
-		lhs = LookupObject(nexttok, CurrentCell);
+		char *lhsname = array_expr ? array_expr : nexttok;
+		lhs = LookupObject(lhsname, CurrentCell);
 		/* Handle the case in which an assignment is made
 		 * without first declaring a wire for the signal,
 		 * which is considered valid syntax (patch by
 		 * Sylvain Munaut).
 		 */
 		if (lhs == NULL) {
-		    Node(nexttok);
-		    lhs = LookupObject(nexttok, CurrentCell);
+		    Node(lhsname);
+		    lhs = LookupObject(lhsname, CurrentCell);
 		}
-		strcpy(noderoot, nexttok);
+		strcpy(noderoot, lhsname);
 	    }
+	    if (array_expr) FREE(array_expr);
 	    SkipTokComments(VLOG_DELIMITERS);
 	    if (lhs && ((!nexttok) || (!match(nexttok, "=")))) {
 		fprintf(stderr, "Empty assignment for net %s\n", lhs->name);
